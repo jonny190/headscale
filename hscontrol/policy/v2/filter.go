@@ -348,6 +348,7 @@ func (pol *Policy) compileSSHRules(
 	// decides how many rules there are, so rules whose sources resolve to
 	// the same addresses share their principals.
 	sources := make(map[string]*sshSources)
+	gates := postureGates{}
 
 	for index, rule := range pol.SSHs {
 		var otherDests []Alias
@@ -373,6 +374,7 @@ func (pol *Policy) compileSSHRules(
 			)
 		}
 
+		srcIPs = gates.get(pol, rule.SrcPosture, nodes).remove(srcIPs)
 		if srcIPs == nil || len(srcIPs.Prefixes()) == 0 {
 			continue
 		}

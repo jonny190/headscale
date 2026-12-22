@@ -2493,7 +2493,7 @@ func TestUpdateChangesReportsRelationFields(t *testing.T) {
 			post := *pre.Clone()
 			tt.mutate(&post)
 
-			relation, election := updateChanges(&pre, &post)
+			relation, election := (&NodeStore{}).updateChanges(&pre, &post)
 			require.Equal(t, tt.wantRelation, relation, "relation")
 			require.Equal(t, tt.wantElection, election, "election")
 		})

@@ -592,6 +592,19 @@ func (pm *PolicyManager) NodeNeedsPeerRecompute(node types.NodeView) bool {
 	return pm.isViaTargetLocked(node)
 }
 
+// NodeChangeAffectsPolicy reports whether a change to a node moved an
+// attribute a device posture of the policy tests.
+func (pm *PolicyManager) NodeChangeAffectsPolicy(oldNode, newNode types.NodeView) bool {
+	if pm == nil {
+		return false
+	}
+
+	pm.mu.RLock()
+	defer pm.mu.RUnlock()
+
+	return pm.pol.postureChanged(oldNode, newNode)
+}
+
 // NodeIsViaTarget reports whether a grant steers traffic through node.
 func (pm *PolicyManager) NodeIsViaTarget(node types.NodeView) bool {
 	if pm == nil || !node.Valid() {
@@ -719,6 +732,13 @@ func (pm *PolicyManager) SSHCheckParams(
 		}
 
 		if !slices.ContainsFunc(srcNode.IPs(), srcIPs.Contains) {
+			continue
+		}
+
+		if !pm.resolvedPol.nodeMeetsPosture(
+			pm.resolvedPol.srcPosture(rule.SrcPosture),
+			srcNode,
+		) {
 			continue
 		}
 
@@ -1686,6 +1706,10 @@ func (pm *PolicyManager) nodesHavePolicyAffectingChanges(
 		if newNode.HasPolicyChange(oldNode) {
 			return true
 		}
+
+		if pm.pol.postureChanged(oldNode, newNode) {
+			return true
+		}
 	}
 
 	return false
@@ -2077,7 +2101,11 @@ func (pm *PolicyManager) ViaRoutesForPeer(
 			dsts = append(dsts, d.Alias)
 		}
 
-		grants = append(grants, Grant{Sources: acl.Sources, Destinations: dsts})
+		grants = append(grants, Grant{
+			Sources:      acl.Sources,
+			Destinations: dsts,
+			SrcPosture:   acl.SrcPosture,
+		})
 	}
 
 	// A grant's app part covers its routes as a regular grant does.
@@ -2092,6 +2120,7 @@ func (pm *PolicyManager) ViaRoutesForPeer(
 	// destinations only for grants that match the viewer.
 	viewerIPs := viewer.IPs()
 	viewerRoutes := viewer.SubnetRoutes()
+	gates := postureGates{}
 	resolved := make([]bool, len(grants))
 	viewerMatchesGrant := make([]bool, len(grants))
 	resolvedDstPrefixes := make([][]netip.Prefix, len(grants))
@@ -2115,7 +2144,13 @@ func (pm *PolicyManager) ViaRoutesForPeer(
 			}
 
 			// A router acts for its subnets, as in [types.Node.CanAccessRoutes],
-			// so a source naming one of them matches the router.
+			// so a source naming one of them matches the router. Posture
+			// narrows the router as a device, not the subnets it serves.
+			ips = gates.get(pm.resolvedPol, grants[i].SrcPosture, pm.nodes).remove(ips)
+			if ips == nil {
+				continue
+			}
+
 			if slices.ContainsFunc(viewerIPs, ips.Contains) ||
 				slices.ContainsFunc(viewerRoutes, func(route netip.Prefix) bool {
 					return slices.ContainsFunc(ips.Prefixes(), route.Overlaps)

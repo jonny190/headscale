@@ -4523,7 +4523,13 @@ func TestCompileViaGrant(t *testing.T) {
 			nodeView := tt.node.View()
 			nodesSlice := tt.nodes.ViewSlice()
 
-			cg, err := tt.pol.compileOneGrant(tt.grant, users, nodesSlice, nil)
+			cg, err := tt.pol.compileOneGrant(
+				tt.grant,
+				users,
+				nodesSlice,
+				nil,
+				postureGate{},
+			)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
@@ -4804,7 +4810,13 @@ func TestCompileGrantWithAutogroupSelf_GrantPaths(t *testing.T) {
 			nodesSlice := allNodes.ViewSlice()
 			userIdx := buildUserNodeIndex(nodesSlice)
 
-			cg, err := tt.pol.compileOneGrant(tt.grant, users, nodesSlice, nil)
+			cg, err := tt.pol.compileOneGrant(
+				tt.grant,
+				users,
+				nodesSlice,
+				nil,
+				postureGate{},
+			)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)

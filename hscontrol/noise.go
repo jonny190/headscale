@@ -1248,12 +1248,16 @@ func (ns *noiseServer) recordLastControlAddress(node types.NodeView, remoteAddr 
 		return
 	}
 
-	err := ns.headscale.state.SetLastControlAddress(node.ID(), addr)
+	c, err := ns.headscale.state.SetLastControlAddress(node.ID(), addr)
 	if err != nil {
 		log.Error().
 			Err(err).
 			EmbedObject(node).
 			Msg("could not persist node control connection address")
+	}
+
+	if !c.IsEmpty() {
+		ns.headscale.Change(c)
 	}
 }
 

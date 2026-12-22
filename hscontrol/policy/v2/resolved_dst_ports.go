@@ -54,7 +54,8 @@ func (pol *Policy) checkResolvedDstPorts(
 		// Sources that name no address compile to no port rule, as in
 		// [Policy.compileOtherDests] and [Policy.compileOneViaGrant];
 		// capability rules still compile.
-		sources := srcs.get(pol, grant.Sources, users, nodes)
+		// Without posture: it only removes sources, so this is an upper bound.
+		sources := srcs.get(pol, grant.Sources, users, nodes, postureGate{})
 		addressed := len(sources.strings(
 			sourcesHaveWildcard(grant.Sources),
 			sourcesHaveDangerAll(grant.Sources),
