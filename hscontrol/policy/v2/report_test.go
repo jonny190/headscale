@@ -1482,11 +1482,11 @@ func TestExplainPlacesTwiceInEveryObject(t *testing.T) {
 	// Structs whose text is not an object: a string or a number, which
 	// their own methods read.
 	notObjects := map[reflect.Type]string{
-		reflect.TypeFor[Prefix]():         "a prefix or an address, a string",
-		reflect.TypeFor[AliasWithPorts](): "an alias and its ports, a string",
-		reflect.TypeFor[ProtocolPort]():   "a protocol and its ports, a string",
-		reflect.TypeFor[SSHCheckPeriod](): "a duration, a string",
-		reflect.TypeFor[netip.Prefix]():   "a prefix, a string",
+		reflect.TypeFor[Prefix]():           "a prefix or an address, a string",
+		reflect.TypeFor[AliasWithPorts]():   "an alias and its ports, a string",
+		reflect.TypeFor[ProtocolPort]():     "a protocol and its ports, a string",
+		reflect.TypeFor[SSHCheckPeriod]():   "a duration, a string",
+		reflect.TypeFor[netip.Prefix]():     "a prefix, a string",
 		reflect.TypeFor[PostureAssertion](): "a posture assertion, a string",
 	}
 

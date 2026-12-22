@@ -211,6 +211,12 @@ func (v NodeView) LastControlAddress() views.ValuePointer[netip.Addr] {
 	return views.ValuePointerOf(v.ж.LastControlAddress)
 }
 
+// PostureAttributes are the custom: posture attributes an administrator
+// set on the node through the API.
+func (v NodeView) PostureAttributes() views.Map[string, PostureAttribute] {
+	return views.MapOf(v.ж.PostureAttributes)
+}
+
 // Hostname represents the name given by the Tailscale
 // client during registration
 func (v NodeView) Hostname() string { return v.ж.Hostname }
@@ -341,6 +347,7 @@ var _NodeViewNeedsRegeneration = Node(struct {
 	IPv4               *netip.Addr
 	IPv6               *netip.Addr
 	LastControlAddress *netip.Addr
+	PostureAttributes  PostureAttributes
 	Hostname           string
 	GivenName          string
 	UserID             *uint

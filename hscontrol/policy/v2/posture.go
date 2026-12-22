@@ -1,6 +1,7 @@
 package v2
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/juanfont/headscale/hscontrol/types"
 	"go4.org/netipx"
@@ -58,6 +60,7 @@ var (
 	errPostureNotBool    = errors.New("not true or false")
 	errPostureNotIP      = errors.New("not an IP address or prefix")
 	errPostureNoVersion  = errors.New("empty version")
+	errPostureNotNumber  = errors.New("not an integer")
 	errPostureNotInRange = errors.New("not a value the attribute takes")
 )
 
@@ -342,6 +345,9 @@ const (
 	kindVersion
 	kindBool
 	kindIP
+	// kindCustom is a custom: attribute an administrator set: a string,
+	// an integer or a boolean.
+	kindCustom
 )
 
 // postureAttribute is a node attribute an assertion can test.
@@ -441,6 +447,31 @@ var postureAttributes = map[string]postureAttribute{
 	},
 }
 
+// lookupPostureAttribute returns the attribute name names: a built-in
+// one, or a custom: one an administrator sets through the API.
+func lookupPostureAttribute(name string) (postureAttribute, bool) {
+	if attr, ok := postureAttributes[name]; ok {
+		return attr, true
+	}
+
+	if !strings.HasPrefix(name, types.CustomPostureNamespace) ||
+		types.ValidatePostureKey(name) != nil {
+		return postureAttribute{}, false
+	}
+
+	return postureAttribute{
+		kind: kindCustom,
+		get: func(node types.NodeView) (string, bool) {
+			attr, ok := node.PostureAttributes().GetOk(name)
+			if !ok || attr.Expired(time.Now()) {
+				return "", false
+			}
+
+			return attr.Text(), true
+		},
+	}, true
+}
+
 // nodeTailscaleVersion returns the client version without its build suffix:
 // "1.80.2" of "1.80.2-t1234abcd-g5678".
 func nodeTailscaleVersion(node types.NodeView) (string, bool) {
@@ -476,7 +507,7 @@ func releaseTrack(version string) (string, bool) {
 
 // validate checks an assertion against the attribute it names.
 func (a PostureAssertion) validate() error {
-	attr, ok := postureAttributes[a.attr]
+	attr, ok := lookupPostureAttribute(a.attr)
 	if !ok {
 		ns, _, _ := strings.Cut(a.attr, ":")
 		switch ns {
@@ -486,9 +517,15 @@ func (a PostureAssertion) validate() error {
 			}
 
 			return fmt.Errorf("%w: %q", ErrPostureAttribute, a.attr)
+		case "custom":
+			return fmt.Errorf(
+				"%w: %w",
+				ErrPostureAttribute,
+				types.ValidatePostureKey(a.attr),
+			)
 		default:
-			// custom: and the attributes of device-management
-			// integrations need data headscale does not have.
+			// The attributes of device-management integrations need data
+			// headscale does not have.
 			return fmt.Errorf("%w: %q", ErrPostureUnsupported, a.attr)
 		}
 	}
@@ -497,8 +534,22 @@ func (a PostureAssertion) validate() error {
 		return fmt.Errorf("%w: %q on %q", ErrPostureOperator, string(a.op), a.attr)
 	}
 
-	if a.op.orders() && attr.kind != kindVersion {
+	if a.op.orders() && attr.kind != kindVersion && attr.kind != kindCustom {
 		return opErr()
+	}
+
+	// Only a number orders among custom values.
+	if a.op.orders() && attr.kind == kindCustom {
+		_, err := strconv.ParseInt(a.values[0], 10, 64)
+		if err != nil {
+			return fmt.Errorf(
+				"%w %q: %q: %w",
+				ErrPostureValue,
+				a.attr,
+				a.values[0],
+				errPostureNotNumber,
+			)
+		}
 	}
 
 	if a.op.takesList() && attr.kind == kindBool {
@@ -530,6 +581,8 @@ func (attr postureAttribute) validValue(v string) error {
 		if v == "" {
 			return errPostureNoVersion
 		}
+	case kindCustom:
+		// Any value: the attribute's type is set where it is written.
 	case kindString:
 		if attr.enum != nil &&
 			!slices.ContainsFunc(attr.enum, func(e string) bool {
@@ -568,7 +621,7 @@ func parsePosturePrefix(v string) (netip.Prefix, error) {
 // matches reports whether the node meets the assertion. A node without the
 // attribute meets only NOT SET, whatever the operator, as in Tailscale.
 func (a PostureAssertion) matches(node types.NodeView) bool {
-	attr, ok := postureAttributes[a.attr]
+	attr, ok := lookupPostureAttribute(a.attr)
 	if !ok {
 		return false
 	}
@@ -596,13 +649,21 @@ func (a PostureAssertion) matches(node types.NodeView) bool {
 	case opNotIn:
 		return !slices.ContainsFunc(a.values, equal)
 	case opLt:
-		return cmpver.Compare(got, a.values[0]) < 0
+		c, ok := attr.compare(got, a.values[0])
+
+		return ok && c < 0
 	case opLe:
-		return cmpver.Compare(got, a.values[0]) <= 0
+		c, ok := attr.compare(got, a.values[0])
+
+		return ok && c <= 0
 	case opGt:
-		return cmpver.Compare(got, a.values[0]) > 0
+		c, ok := attr.compare(got, a.values[0])
+
+		return ok && c > 0
 	case opGe:
-		return cmpver.Compare(got, a.values[0]) >= 0
+		c, ok := attr.compare(got, a.values[0])
+
+		return ok && c >= 0
 	case opIsSet, opNotSet:
 		// Answered above.
 	}
@@ -610,9 +671,32 @@ func (a PostureAssertion) matches(node types.NodeView) bool {
 	return false
 }
 
+// compare orders a node's value against one from an assertion; false when
+// the two do not order, such as a custom string against a number.
+func (attr postureAttribute) compare(got, want string) (int, bool) {
+	if attr.kind != kindCustom {
+		return cmpver.Compare(got, want), true
+	}
+
+	g, gerr := strconv.ParseInt(got, 10, 64)
+	w, werr := strconv.ParseInt(want, 10, 64)
+
+	if gerr != nil || werr != nil {
+		return 0, false
+	}
+
+	return cmp.Compare(g, w), true
+}
+
 // equal compares a node's value with one from an assertion.
 func (attr postureAttribute) equal(got, want string) bool {
 	switch attr.kind {
+	case kindCustom:
+		if c, ok := attr.compare(got, want); ok {
+			return c == 0
+		}
+
+		return got == want
 	case kindVersion:
 		return cmpver.Compare(got, want) == 0
 	case kindIP:
@@ -855,7 +939,7 @@ func (pol *Policy) postureChanged(oldNode, newNode types.NodeView) bool {
 
 	for _, posture := range pol.Postures {
 		for _, a := range posture.Assertions {
-			attr, ok := postureAttributes[a.attr]
+			attr, ok := lookupPostureAttribute(a.attr)
 			if !ok {
 				continue
 			}

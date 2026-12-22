@@ -200,8 +200,22 @@ func TestPosturePolicyValidation(t *testing.T) {
 			wantErr: ErrPostureEmpty,
 		},
 		{
-			name:    "custom attribute",
-			pol:     `{"postures": {"posture:x": ["custom:tier == 'prod'"]}, ` + acl + `}]}`,
+			name: "custom attribute",
+			pol:  `{"postures": {"posture:x": ["custom:tier == 'prod'", "custom:score >= 50"]}, ` + acl + `}]}`,
+		},
+		{
+			name:    "custom attribute with a bad key",
+			pol:     `{"postures": {"posture:x": ["custom:my-tier == 'prod'"]}, ` + acl + `}]}`,
+			wantErr: ErrPostureAttribute,
+		},
+		{
+			name:    "custom ordering against a string",
+			pol:     `{"postures": {"posture:x": ["custom:score >= 'high'"]}, ` + acl + `}]}`,
+			wantErr: ErrPostureValue,
+		},
+		{
+			name:    "integration attribute",
+			pol:     `{"postures": {"posture:x": ["falcon:ztaScore >= 50"]}, ` + acl + `}]}`,
 			wantErr: ErrPostureUnsupported,
 		},
 		{

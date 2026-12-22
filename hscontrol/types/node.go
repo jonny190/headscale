@@ -154,6 +154,10 @@ type Node struct {
 	// authenticated control connection from this node.
 	LastControlAddress *netip.Addr `gorm:"column:last_control_address;serializer:text"`
 
+	// PostureAttributes are the custom: posture attributes an administrator
+	// set on the node through the API.
+	PostureAttributes PostureAttributes `gorm:"column:posture_attributes;serializer:json"`
+
 	// Hostname represents the name given by the Tailscale
 	// client during registration
 	Hostname string

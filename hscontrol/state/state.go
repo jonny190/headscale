@@ -109,6 +109,7 @@ var nodeUpdateColumns = []string{
 	"IPv4",
 	"IPv6",
 	"LastControlAddress",
+	"PostureAttributes",
 	"Hostname",
 	"GivenName",
 	"UserID",
@@ -342,6 +343,11 @@ type State struct {
 	// then a persist between the row delete and the NodeStore delete changes
 	// nothing.
 	persistMu sync.Mutex
+
+	// postureMu makes a custom posture attribute write one step with its
+	// checks across nodes. It is held across a NodeStore write; the
+	// NodeStore writer never takes it.
+	postureMu sync.Mutex
 
 	// userUpdateMu keeps committed user changes and cached copies in the same order.
 	userUpdateMu sync.RWMutex

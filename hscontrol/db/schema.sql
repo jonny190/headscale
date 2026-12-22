@@ -83,6 +83,7 @@ CREATE TABLE nodes(
   ipv4 text,
   ipv6 text,
   last_control_address text,
+  posture_attributes text,
   hostname text,
   given_name varchar(63),
   -- user_id is NULL for tagged nodes (owned by tags, not a user).

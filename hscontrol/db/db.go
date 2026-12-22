@@ -1022,7 +1022,30 @@ WHERE tags IS NOT NULL AND tags != '[]' AND tags != '' AND tags != 'null'
 			Migrate:  addDeviceApproval,
 			Rollback: func(db *gorm.DB) error { return nil },
 		},
+		{
+			// Custom posture attributes set through the API. Existing
+			// rows stay NULL: no node has one yet.
+			ID:       "202612221200-node-posture-attributes",
+			Migrate:  addNodePostureAttributes,
+			Rollback: func(db *gorm.DB) error { return nil },
+		},
 	}
+}
+
+// addNodePostureAttributes adds nodes.posture_attributes.
+func addNodePostureAttributes(tx *gorm.DB) error {
+	return tx.Transaction(func(tx *gorm.DB) error {
+		if tx.Migrator().HasColumn(&types.Node{}, "posture_attributes") {
+			return nil
+		}
+
+		err := tx.Exec(`ALTER TABLE nodes ADD COLUMN posture_attributes text`).Error
+		if err != nil {
+			return fmt.Errorf("adding posture_attributes to nodes: %w", err)
+		}
+
+		return nil
+	})
 }
 
 // addCredentialFirstUsed adds credentials.first_used.

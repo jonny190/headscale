@@ -7,6 +7,7 @@ package types
 
 import (
 	"database/sql"
+	"maps"
 	"net/netip"
 	"time"
 
@@ -56,6 +57,7 @@ func (src *Node) Clone() *Node {
 	if dst.LastControlAddress != nil {
 		dst.LastControlAddress = new(*src.LastControlAddress)
 	}
+	dst.PostureAttributes = maps.Clone(src.PostureAttributes)
 	if dst.UserID != nil {
 		dst.UserID = new(*src.UserID)
 	}
@@ -98,6 +100,7 @@ var _NodeCloneNeedsRegeneration = Node(struct {
 	IPv4               *netip.Addr
 	IPv6               *netip.Addr
 	LastControlAddress *netip.Addr
+	PostureAttributes  PostureAttributes
 	Hostname           string
 	GivenName          string
 	UserID             *uint
