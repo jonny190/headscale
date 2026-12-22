@@ -35,6 +35,7 @@ provides on overview of Headscale's feature and compatibility with the Tailscale
       nodes](../ref/routes.md#automatically-approve-an-exit-node-with-auto-approvers)
     - [x] [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh)
     - [x] [Node attributes](../ref/policy.md#node-attributes)
+    - [x] [Device posture](../ref/policy.md#device-posture) with the attributes Headscale knows
     - [x] [Tests](https://tailscale.com/docs/reference/syntax/policy-file#tests) and
       [sshTests](https://tailscale.com/docs/reference/syntax/policy-file#ssh-tests)
 - [x] [Node registration using Single-Sign-On (OpenID Connect)](../ref/oidc.md) ([GitHub label "OIDC"](https://github.com/juanfont/headscale/labels/OIDC))

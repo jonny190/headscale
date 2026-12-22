@@ -439,20 +439,16 @@ func TestSetLastControlAddressPersists(t *testing.T) {
 			dbPath, s, nodeID := persistTestSetup(t)
 			want := netip.MustParseAddr(test.want)
 
-			require.NoError(
-				t,
-				s.SetLastControlAddress(nodeID, netip.MustParseAddr(test.addr)),
-			)
-			require.NoError(
-				t,
-				s.SetLastControlAddress(nodeID, netip.MustParseAddr(test.addr)),
-			)
+			_, err := s.SetLastControlAddress(nodeID, netip.MustParseAddr(test.addr))
+			require.NoError(t, err)
+			_, err = s.SetLastControlAddress(nodeID, netip.MustParseAddr(test.addr))
+			require.NoError(t, err)
 
 			nv, ok := s.GetNodeByID(nodeID)
 			require.True(t, ok)
 			assert.Equal(t, want, nv.LastControlAddress().Get())
 
-			_, err := s.UpdateNodeFromMapRequest(nodeID, tailcfg.MapRequest{
+			_, err = s.UpdateNodeFromMapRequest(nodeID, tailcfg.MapRequest{
 				NodeKey:  nv.NodeKey(),
 				Hostinfo: &tailcfg.Hostinfo{Hostname: "updated-after-control-address"},
 			})
@@ -482,16 +478,11 @@ func TestSetLastControlAddressPersists(t *testing.T) {
 func TestSetLastControlAddressRejects(t *testing.T) {
 	_, s, nodeID := persistTestSetup(t)
 
-	require.ErrorIs(
-		t,
-		s.SetLastControlAddress(nodeID, netip.Addr{}),
-		ErrInvalidLastControlAddress,
-	)
-	require.ErrorIs(
-		t,
-		s.SetLastControlAddress(nodeID+999, netip.MustParseAddr("192.0.2.1")),
-		ErrNodeNotInNodeStore,
-	)
+	_, err := s.SetLastControlAddress(nodeID, netip.Addr{})
+	require.ErrorIs(t, err, ErrInvalidLastControlAddress)
+
+	_, err = s.SetLastControlAddress(nodeID+999, netip.MustParseAddr("192.0.2.1"))
+	require.ErrorIs(t, err, ErrNodeNotInNodeStore)
 
 	stored, err := s.DB().GetNodeByID(nodeID)
 	require.NoError(t, err, "a rejected address must leave the node readable")
@@ -4085,7 +4076,11 @@ func TestSetLastControlAddressWritesNodeStoreOutsidePersistMu(t *testing.T) {
 	s.persistMu.Lock()
 
 	done := make(chan error, 1)
-	go func() { done <- s.SetLastControlAddress(nodeID, addr) }()
+
+	go func() {
+		_, err := s.SetLastControlAddress(nodeID, addr)
+		done <- err
+	}()
 
 	assert.Eventually(t, func() bool {
 		nv, ok := s.GetNodeByID(nodeID)

@@ -447,7 +447,8 @@ func TestPollNetMapHandler_LastControlAddress(t *testing.T) {
 
 	// Seeded, so the cases below do not depend on the ones above.
 	wantUnchanged := netip.MustParseAddr("203.0.113.50")
-	require.NoError(t, app.state.SetLastControlAddress(view.ID(), wantUnchanged))
+	_, err := app.state.SetLastControlAddress(view.ID(), wantUnchanged)
+	require.NoError(t, err)
 
 	t.Run("invalid address is ignored", func(t *testing.T) {
 		resp := pollMapRequest(t, ns, "not-an-address", request)

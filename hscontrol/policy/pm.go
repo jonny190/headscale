@@ -87,6 +87,11 @@ type PolicyManager interface {
 	// avoid a tailnet-wide recompute on every ordinary reconnect.
 	NodeNeedsPeerRecompute(node types.NodeView) bool
 
+	// NodeChangeAffectsPolicy reports whether a change to a node moved an
+	// attribute only this policy reads, such as one a device posture tests.
+	// Inputs every policy reads are [types.NodeView.HasPolicyChange].
+	NodeChangeAffectsPolicy(oldNode, newNode types.NodeView) bool
+
 	// NodeIsViaTarget reports whether a grant steers traffic through the node.
 	NodeIsViaTarget(node types.NodeView) bool
 

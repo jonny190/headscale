@@ -125,12 +125,16 @@ var nodeUpdateColumns = []string{
 
 // SetLastControlAddress stores the source IP of a node's latest authenticated
 // control connection. Every map request calls it, so it takes persistMu only
-// for the database write, and an unchanged address writes nothing.
-func (s *State) SetLastControlAddress(id types.NodeID, addr netip.Addr) error {
+// for the database write, and an unchanged address writes nothing. The
+// change is a policy change when a device posture tests the address.
+func (s *State) SetLastControlAddress(
+	id types.NodeID,
+	addr netip.Addr,
+) (change.Change, error) {
 	// A zero address would be stored as text that no longer parses, failing
 	// every later read of the node.
 	if !addr.IsValid() {
-		return ErrInvalidLastControlAddress
+		return change.Change{}, ErrInvalidLastControlAddress
 	}
 
 	// The zone names the server's interface, or is header text from a proxy.
@@ -138,23 +142,25 @@ func (s *State) SetLastControlAddress(id types.NodeID, addr netip.Addr) error {
 
 	node, ok := s.nodeStore.GetNode(id)
 	if !ok {
-		return fmt.Errorf("%w: %d", ErrNodeNotInNodeStore, id)
+		return change.Change{}, fmt.Errorf("%w: %d", ErrNodeNotInNodeStore, id)
 	}
 
 	if node.LastControlAddress().GetOr(netip.Addr{}) == addr {
-		return nil
+		return change.Change{}, nil
 	}
+
+	genBefore := s.polMan.NodesGeneration()
 
 	node, ok = s.nodeStore.UpdateNode(id, func(n *types.Node) {
 		n.LastControlAddress = &addr
 	})
 	if !ok {
-		return fmt.Errorf("%w: %d", ErrNodeNotInNodeStore, id)
+		return change.Change{}, fmt.Errorf("%w: %d", ErrNodeNotInNodeStore, id)
 	}
 
 	_, err := s.persistNodeWith(node, []string{"LastControlAddress"}, nil)
 
-	return err
+	return s.policyChangeSince(genBefore), err
 }
 
 // ErrRegistrationExpired is the verdict of an auth request that timed out.
@@ -672,6 +678,7 @@ func NewState(ctx context.Context, cfg *types.Config) (_ *State, err error) {
 		return cfg.DNSConfig.BaseDomain != "" &&
 			cfg.HasExtraRecord(label+"."+cfg.DNSConfig.BaseDomain)
 	}
+	nodeStore.policyInput = polMan.NodeChangeAffectsPolicy
 	nodeStore.Start()
 
 	s := &State{
@@ -6440,8 +6447,11 @@ func (s *State) UpdateNodeFromMapRequest(
 
 		// Only refresh the policy manager when something it depends on
 		// might have moved. Endpoint/key/DERP/LastSeen-only updates do not
-		// affect policy evaluation and are deliberately skipped here.
-		if delta.peerHostinfoChanged || delta.routesChanged || routeChange {
+		// affect policy evaluation and are deliberately skipped here. A
+		// moved generation means the NodeStore write already recompiled,
+		// as for an attribute a device posture tests.
+		if delta.peerHostinfoChanged || delta.routesChanged || routeChange ||
+			s.polMan.NodesGeneration() != genBefore {
 			policyChange, err = s.updatePolicyManagerNodes(genBefore)
 			if err != nil {
 				return nodeWriteFailed(

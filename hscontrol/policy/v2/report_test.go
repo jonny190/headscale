@@ -799,6 +799,11 @@ func TestExplainPlacesDuplicateKeys(t *testing.T) {
 			"",
 			`null`,
 		},
+		"postures": {
+			`{"postures":{%s}}`,
+			"posture:",
+			`["node:os IS SET"]`,
+		},
 	}
 
 	// Pairs of keys: the same twice, awkward ones among them, letters that
@@ -1466,6 +1471,12 @@ func TestExplainPlacesTwiceInEveryObject(t *testing.T) {
 			"HostName",
 			`"a.example.com"`,
 		},
+		"postures/*": {
+			`{"postures":{"posture:a":{%s}}}`,
+			``,
+			"assertions",
+			`["node:os IS SET"]`,
+		},
 	}
 
 	// Structs whose text is not an object: a string or a number, which
@@ -1476,6 +1487,7 @@ func TestExplainPlacesTwiceInEveryObject(t *testing.T) {
 		reflect.TypeFor[ProtocolPort]():   "a protocol and its ports, a string",
 		reflect.TypeFor[SSHCheckPeriod](): "a duration, a string",
 		reflect.TypeFor[netip.Prefix]():   "a prefix, a string",
+		reflect.TypeFor[PostureAssertion](): "a posture assertion, a string",
 	}
 
 	spellings := func(name string) []string {

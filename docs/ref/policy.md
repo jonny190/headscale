@@ -66,8 +66,8 @@ ______________________________________________________________________
 
 ## Limitations
 
-- [Device postures](https://tailscale.com/docs/features/device-posture) and the related sections such as `postures` or
-  `srcPosture` aren't supported.
+- [Device postures](#device-posture) test only the attributes Headscale knows. `custom:*` attributes, `ip:country`,
+  device-management integrations and `onFailure` aren't supported.
 - [IP sets](https://tailscale.com/docs/features/tailnet-policy-file/ip-sets) aren't supported.
 - A subset of [Autogroups](#autogroups) are available.
 
@@ -240,6 +240,58 @@ Used in Tailscale SSH rules to allow access to any user except root. Can only be
 
 This autogroup resolves to all IP addresses (`0.0.0.0/0` and `::/0`) which also includes all IP addresses outside the
 standard Tailscale IP ranges. This autogroup can only be used as source.
+
+## Device posture
+
+[Device posture](https://tailscale.com/docs/features/device-posture) limits a rule to the source devices that meet a set
+of conditions, such as a recent Tailscale client. Define each posture under `postures` as a list of assertions. A device
+meets a posture when it meets every assertion. Require postures on an ACL, grant or SSH rule with `srcPosture`, where
+meeting any one of the listed postures is enough.
+
+```json title="policy.json"
+{
+  "postures": {
+    "posture:latestMac": [
+      "node:os == 'macos'",
+      "node:tsReleaseTrack == 'stable'",
+      "node:tsVersion >= '1.80'"
+    ]
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["group:engineering"],
+      "dst": ["tag:production:*"],
+      "srcPosture": ["posture:latestMac"]
+    }
+  ]
+}
+```
+
+`defaultSrcPosture` applies its postures to every rule without its own `srcPosture`. A rule's own `srcPosture`
+replaces the default, it does not add to it.
+
+Headscale supports these attributes. Each comes from what the client reports, and a device that does not report one
+fails every assertion on it except `NOT SET`.
+
+| Attribute               | Value                                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `node:os`               | `macos`, `windows`, `linux`, `ios`, `android`, `freebsd`, `openbsd`, `illumos` or `js`   |
+| `node:osVersion`        | The operating system version, compared as a version                                      |
+| `node:tsVersion`        | The Tailscale client version, such as `1.80.2`, compared as a version                    |
+| `node:tsReleaseTrack`   | `stable` or `unstable`: an odd minor version is an unstable build                        |
+| `node:tsAutoUpdate`     | `true` when the client applies updates on its own                                        |
+| `node:tsStateEncrypted` | `true` when the client stores its state encrypted                                        |
+| `ip:publicAddress`      | The address the device last reached Headscale from; set `trusted_proxies` behind a proxy |
+
+An assertion is `<attribute> <operator> <value>`. The operators are `==`, `!=`, `IN`, `NOT IN`, `IS SET` and
+`NOT SET`, and `<`, `<=`, `>` and `>=` for `node:osVersion` and `node:tsVersion`. Write strings in single quotes and
+lists as `['macos', 'linux']`. `ip:publicAddress` takes addresses and prefixes, such as
+`ip:publicAddress IN ['198.51.100.0/24']`.
+
+Posture narrows the tailnet devices of a rule's sources and nothing else. The devices behind a subnet router match on
+their IP address, as Tailscale does. A device that starts or stops meeting a posture, for example after a client
+upgrade, gets the new access without a policy reload.
 
 ## Node Attributes
 

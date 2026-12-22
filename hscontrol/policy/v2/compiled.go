@@ -355,9 +355,12 @@ func (pol *Policy) compileGrants(
 
 	compiled := make([]compiledGrant, 0, len(grants))
 	srcs := sourceCache{}
+	gates := postureGates{}
 
 	compile := func(grant Grant) {
-		cg, err := pol.compileOneGrant(grant, users, nodes, srcs)
+		gate := gates.get(pol, grant.SrcPosture, nodes)
+
+		cg, err := pol.compileOneGrant(grant, users, nodes, srcs, gate)
 		if err != nil {
 			log.Trace().Err(err).Msg("compiling grant")
 
@@ -392,10 +395,11 @@ func (pol *Policy) compileOneGrant(
 	users types.Users,
 	nodes views.Slice[types.NodeView],
 	srcs sourceCache,
+	gate postureGate,
 ) (*compiledGrant, error) {
 	// Via grants: resolve sources, store deferred data.
 	if grant.HasVia() {
-		return pol.compileOneViaGrant(grant, users, nodes)
+		return pol.compileOneViaGrant(grant, users, nodes, gate)
 	}
 
 	// Split destinations into self vs other.
@@ -412,7 +416,7 @@ func (pol *Policy) compileOneGrant(
 	// Resolve sources per-alias, tracking non-wildcard sources
 	// separately so we can preserve their IPs alongside the
 	// wildcard CGNAT ranges (matching Tailscale SaaS behavior).
-	sources := srcs.get(pol, grant.Sources, users, nodes)
+	sources := srcs.get(pol, grant.Sources, users, nodes, gate)
 
 	resolvedSrcs, err := sources.all, sources.err
 	if err != nil {
@@ -429,7 +433,8 @@ func (pol *Policy) compileOneGrant(
 	}
 
 	hasWildcard := sourcesHaveWildcard(grant.Sources)
-	hasDangerAll := sourcesHaveDangerAll(grant.Sources)
+	// Once posture leaves nodes out, the sources are no longer everything.
+	hasDangerAll := sourcesHaveDangerAll(grant.Sources) && !gate.active()
 	srcIPStrings := sources.strings(hasWildcard, hasDangerAll, nodes)
 
 	cg := &compiledGrant{
@@ -470,10 +475,11 @@ func (pol *Policy) compileOneGrant(
 type sourceCache map[sourcesKey]*grantSources
 
 // sourcesKey names a source list by its backing array, which the grants
-// of one ACL share.
+// of one ACL share, and the postures that narrow it.
 type sourcesKey struct {
-	first *Alias
-	n     int
+	first   *Alias
+	n       int
+	posture string
 }
 
 // grantSources is a source list resolved per alias, and its SrcIPs once
@@ -486,14 +492,16 @@ type grantSources struct {
 	strs  []string
 }
 
-// get resolves sources, once per source list; c may be nil.
+// get resolves sources, without the nodes gate leaves out, once per source
+// list and posture; c may be nil.
 func (c sourceCache) get(
 	pol *Policy,
 	sources Aliases,
 	users types.Users,
 	nodes views.Slice[types.NodeView],
+	gate postureGate,
 ) *grantSources {
-	key := sourcesKey{n: len(sources)}
+	key := sourcesKey{n: len(sources), posture: gate.key}
 	if len(sources) > 0 {
 		key.first = &sources[0]
 	}
@@ -504,6 +512,7 @@ func (c sourceCache) get(
 
 	s := &grantSources{}
 	s.all, s.err = resolveSources(pol, sources, users, nodes)
+	s.all = gate.apply(s.all)
 
 	if c != nil {
 		c[key] = s
@@ -534,14 +543,17 @@ func (pol *Policy) compileOneViaGrant(
 	grant Grant,
 	users types.Users,
 	nodes views.Slice[types.NodeView],
+	gate postureGate,
 ) (*compiledGrant, error) {
 	resolvedSrcs, err := resolveSources(pol, grant.Sources, users, nodes)
 	if err != nil {
 		return nil, err
 	}
 
+	resolvedSrcs = gate.apply(resolvedSrcs)
+
 	hasWildcard := sourcesHaveWildcard(grant.Sources)
-	hasDangerAll := sourcesHaveDangerAll(grant.Sources)
+	hasDangerAll := sourcesHaveDangerAll(grant.Sources) && !gate.active()
 
 	srcIPStrings := buildSrcIPStrings(resolvedSrcs, hasWildcard, hasDangerAll, nodes)
 	if len(srcIPStrings) == 0 {

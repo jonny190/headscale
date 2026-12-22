@@ -141,6 +141,12 @@ type NodeStore struct {
 	// none. Set before Start: the writer reads it without a lock.
 	reservedLabel func(string) bool
 
+	// policyInput reports whether an update moved a node attribute the
+	// policy reads beyond [types.NodeView.HasPolicyChange], such as one a
+	// device posture tests; nil reports none. Set before Start: the writer
+	// calls it, and it must not wait on a NodeStore write.
+	policyInput func(pre, post types.NodeView) bool
+
 	// stopped is closed once by Stop to signal the writer goroutine to exit
 	// and to let in-flight writes return cleanly instead of panicking with
 	// "send on closed channel" during shutdown.
@@ -310,9 +316,10 @@ type work struct {
 // depends on online, expiry and health state, treating unknown online as
 // offline. Fields are compared, not [servesRoutes]: an expiry that passed
 // before the write reads the same on both sides.
-func updateChanges(pre, post *types.Node) (bool, bool) {
+func (s *NodeStore) updateChanges(pre, post *types.Node) (bool, bool) {
 	preView, postView := pre.View(), post.View()
-	if postView.HasPolicyChange(preView) {
+	if postView.HasPolicyChange(preView) ||
+		(s.policyInput != nil && s.policyInput(preView, postView)) {
 		return true, true
 	}
 
@@ -975,7 +982,7 @@ func (s *NodeStore) applyUpdates(
 			w.pre[id] = pre.View()
 		}
 
-		relation, election := updateChanges(&pre, &n)
+		relation, election := s.updateChanges(&pre, &n)
 		*relationChanged = *relationChanged || relation
 		*electionChanged = *electionChanged || election
 	}
@@ -1036,7 +1043,7 @@ func (s *NodeStore) applyGuarded(
 
 	nodes[w.nodeID] = n
 
-	moved, elect := updateChanges(&pre, &n)
+	moved, elect := s.updateChanges(&pre, &n)
 	*relation = *relation || moved
 	*election = *election || elect
 

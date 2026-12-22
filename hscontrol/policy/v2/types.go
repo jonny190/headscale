@@ -2217,6 +2217,7 @@ type ACL struct {
 	Protocol     Protocol         `json:"proto"`
 	Sources      Aliases          `json:"src"`
 	Destinations []AliasWithPorts `json:"dst"`
+	SrcPosture   []PostureName    `json:"srcPosture,omitempty"`
 }
 
 type Grant struct {
@@ -2229,6 +2230,8 @@ type Grant struct {
 	App               tailcfg.PeerCapMap `json:"app,omitzero"`
 
 	Via []Tag `json:"via,omitzero"`
+
+	SrcPosture []PostureName `json:"srcPosture,omitempty"`
 }
 
 // HasVia reports whether the grant steers traffic through via-tagged nodes.
@@ -2246,7 +2249,12 @@ func (g Grant) appPart() (Grant, bool) {
 		return Grant{}, false
 	}
 
-	return Grant{Sources: g.Sources, Destinations: g.Destinations, App: g.App}, true
+	return Grant{
+		Sources:      g.Sources,
+		Destinations: g.Destinations,
+		App:          g.App,
+		SrcPosture:   g.SrcPosture,
+	}, true
 }
 
 // NodeAttrGrant attaches Tailscale node capabilities (and/or an IP-pool
@@ -2296,6 +2304,7 @@ func aclToGrants(acl ACL) []Grant {
 					Protocol: acl.Protocol,
 					Ports:    dst.Ports,
 				}},
+				SrcPosture: acl.SrcPosture,
 			})
 		}
 
@@ -2312,6 +2321,7 @@ func aclToGrants(acl ACL) []Grant {
 					Protocol: acl.Protocol,
 					Ports:    dst.Ports,
 				}},
+				SrcPosture: acl.SrcPosture,
 			})
 		}
 	} else {
@@ -2324,6 +2334,7 @@ func aclToGrants(acl ACL) []Grant {
 					Protocol: acl.Protocol,
 					Ports:    dst.Ports,
 				}},
+				SrcPosture: acl.SrcPosture,
 			})
 		}
 	}
@@ -2392,6 +2403,8 @@ type Policy struct {
 	Tests               []PolicyTest       `json:"tests,omitempty"`
 	SSHTests            []SSHPolicyTest    `json:"sshTests,omitempty"`
 	RandomizeClientPort bool               `json:"randomizeClientPort,omitempty"`
+	Postures            Postures           `json:"postures,omitempty"`
+	DefaultSrcPosture   []PostureName      `json:"defaultSrcPosture,omitempty"`
 
 	// DERPMap changes the DERP map served to every node, as a Tailscale
 	// policy's derpMap does; see [validateDERPMap].
@@ -3439,6 +3452,7 @@ func (p *Policy) validate() error {
 	}
 
 	errs = append(errs, validateDERPMap(p.DERPMap)...)
+	errs = append(errs, p.validatePostures()...)
 
 	if err := validateTests(p, p.Tests); err != nil { //nolint:noinlineerr
 		errs = append(errs, err)
@@ -3520,6 +3534,7 @@ type SSH struct {
 	Users        SSHUsers        `json:"users"`
 	CheckPeriod  *SSHCheckPeriod `json:"checkPeriod,omitempty"`
 	AcceptEnv    []string        `json:"acceptEnv,omitempty"`
+	SrcPosture   []PostureName   `json:"srcPosture,omitempty"`
 }
 
 func sshCheckHasTaggedSource(ssh SSH) bool {
