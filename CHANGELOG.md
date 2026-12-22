@@ -17,6 +17,7 @@ It also has many breaking changes: the command line is new, the configuration is
 
 **New**
 
+- Policies accept `postures`, `srcPosture` and `defaultSrcPosture`. [#1](https://github.com/jonny190/headscale/pull/1)
 - Invalid extra DNS records now prevent Headscale from starting. [#3901](https://github.com/juanfont/headscale/pull/3901)
 - Tagged nodes reconnect on shared devices with single-use auth keys. [#3883](https://github.com/juanfont/headscale/pull/3883)
 - Headscale accepts OIDC ID tokens signed with ML-DSA-44, ML-DSA-65 or ML-DSA-87 when the provider advertises the algorithm. [#3699](https://github.com/juanfont/headscale/pull/3699)
@@ -1260,6 +1261,7 @@ Every option below is under `services.headscale`.
 - A port range with a stray hyphen, such as `80--90`, is rejected. Before, it was read as `80-90`. [#3771](https://github.com/juanfont/headscale/pull/3771)
 - `nodeAttrs` do not narrow `suggest-exit-node`: every approved exit node is suggested, as Tailscale does. [#3804](https://github.com/juanfont/headscale/pull/3804)
 - A policy file below a symlinked directory, such as a Kubernetes ConfigMap mount, reloads when it changes. [#3820](https://github.com/juanfont/headscale/pull/3820)
+- Policies accept `postures`, `srcPosture` and `defaultSrcPosture`. A rule then admits only the source devices that meet one of its postures, as Tailscale does. See [Device posture](https://headscale.net/stable/ref/policy/#device-posture) for the attributes Headscale supports. [#1](https://github.com/jonny190/headscale/pull/1)
 
 #### Nodes and routes
 
